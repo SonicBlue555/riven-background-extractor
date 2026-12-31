@@ -6,4 +6,4 @@ if ! command -v python3 >/dev/null 2>&1; then
     echo "Python 3 was not found. Install python3 (with python3-tk for the dialogs)."
     exit 1
 fi
-exec python3 extract_riven.py "$@"
+exec python3 run_riven.py "$@"

@@ -21,7 +21,8 @@ J_DATA1+J_DATA2+J_DATA3 patch, or Disc 5's O/P/R stacks on one disc), images go
 to one <stack>/ subfolder each (bspit/card_001.png, tspit/card_001.png, ...), a
 root cards.json has a 'stacks' map and cross-stack links resolved via each
 stack's RMAP.  Run make_gallery.py on the merged folder for one combined
-gallery.  Single-disc mode without --out extracts that disc's primary stack
+gallery, or use run_riven.py to extract and build the gallery in one step.
+Single-disc mode without --out extracts that disc's primary stack
 (largest prefix group).
 
 Only Python 3 is needed (Tk for the dialogs comes with python.org installers).
@@ -146,7 +147,7 @@ def extract(source, out_dir, only=None, progress=None, quiet=False, states=False
     return ok, skipped, log_path
 
 
-def extract_multi(sources, out_dir, only=None, quiet=False, states=False):
+def extract_multi(sources, out_dir, only=None, quiet=False, states=False, progress=None):
     """Extract every stack from one or more Riven discs into one merged folder.
 
     All <P>_DATA*.MHK files across the sources are grouped by stack prefix and
@@ -156,6 +157,7 @@ def extract_multi(sources, out_dir, only=None, quiet=False, states=False):
     cards.json has a 'stacks' map (name + NAME lists per extracted stack) and
     cards with 'stack'; changeStack links whose target stack and global card id
     are loaded are marked resolved=True with target_card set.
+    progress, when given, is called as progress(done, total, what) per card.
     Returns (extracted, skipped, log_path).
     """
     if not sources:
@@ -211,7 +213,7 @@ def extract_multi(sources, out_dir, only=None, quiet=False, states=False):
         rmaps[stack] = rivenlib.parse_rmap(layer)
         cards = [c for c in all_cards if c in wanted] if wanted else all_cards
         manifest, ok, skipped = _extract_stack(
-            layer, cards, out_dir, stack, names, states, quiet, log)
+            layer, cards, out_dir, stack, names, states, quiet, log, progress=progress)
         del layer, loaded
         if manifest:
             for info in manifest:

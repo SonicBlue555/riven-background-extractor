@@ -20,6 +20,7 @@ import zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rivenlib
 import extract_riven
+import run_riven
 
 SAMPLE_HASHES = {
     1: "18182d0391593e15aa557a05846563d69ba423bca6c8e722da03457a1ebc1bf1",
@@ -227,8 +228,13 @@ def check_all_discs(sources):
             267, 389, 405, 406, 437, 455, 494, 610, 611, 812, 813]
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, "all")
-        ok, skipped, _log = extract_riven.extract_multi(sources, out, only=only, quiet=True)
+        res = run_riven.run_pipeline(sources, out, only=only)
+        ok, skipped = res["extracted"], res["skipped"]
         assert skipped == 0, skipped
+        assert (res["stacks"], res["cards"]) == (8, ok), res
+        assert res["gallery"] and os.path.isfile(res["gallery"]), res
+        gallery_html = open(res["gallery"], encoding="utf-8").read()
+        assert "Riven card gallery" in gallery_html and '"target_card": 155' in gallery_html
         man = json.load(open(os.path.join(out, "cards.json"), encoding="utf-8"))
         assert list(man["stacks"]) == ALL_STACKS, list(man["stacks"])
         cards = {(c["stack"], c["card"]): c for c in man["cards"]}

@@ -76,9 +76,13 @@ Survey Island (89), `pspit` Prison Island (47), `rspit` Riven (37).
   unresolved/missing links are shown as disabled chips. Merged galleries add a
   stack filter, stack badges on thumbnails, and per-stack variable names. It is
   self-contained (no server or network) and lazy-loads thumbnails.
-- **Launchers** - `Extract Riven Backgrounds.bat/.command/.sh`; with no
-  arguments the script opens Tk dialogs for the source and output folder.
-  `--only 1,4,35` extracts selected card ids.
+- **One-step launcher** - `run_riven.py` and the
+  `Extract Riven Backgrounds.bat/.command/.sh` launchers pick one or more Riven
+  disc images/extracted game folders and an output folder, extract every stack
+  into one merged output, build `gallery.html` automatically, show progress and
+  a summary, then optionally open the gallery in the browser. Only Python 3 is
+  needed (no Pillow). The command line does the same and keeps `--only 1,4,35`,
+  `--states` and `--no-gallery`.
 
 All-discs tested results (v1.02 English CDs, Python 3.12):
 
@@ -108,8 +112,29 @@ cross-stack links resolved (the other 4 wanted Discs 3-5).
 
 ## Installation / Usage
 
-Only Python 3 is needed for command-line use (Tk comes with python.org
-installers for the dialogs).
+Only Python 3 is needed for both steps (Tk comes with python.org installers for
+the dialogs). No Pillow or other dependency is required.
+
+Recommended one-step flow:
+
+```
+python run_riven.py                              # dialogs: add discs/folders -> backgrounds + gallery
+python run_riven.py <Riven-Disc1.iso>            # -> backgrounds/ next to the ISO + gallery
+python run_riven.py <Riven-Disc1.iso> <out> [--only 1,4] [--states] [--no-gallery]
+python run_riven.py <disc1> ... <disc5> --out <out> [--only 1,4] [--states] [--no-gallery]
+```
+
+On Windows/macOS/Linux, double-click `Extract Riven Backgrounds.bat` /
+`.command` (or run `.sh`) to use the Tk dialogs: add one or more disc
+images/folders, choose an output folder, and the launcher extracts every stack,
+builds `gallery.html`, shows a summary, and offers to open the gallery.
+`run_riven.py` always uses the merged multi-stack layout (stack subfolders plus
+a root `cards.json`/`gallery.html`), even for a single disc, so every stack on
+that disc is included (Disc 1's `bspit`+`aspit`, Disc 5's
+`ospit`+`pspit`+`rspit`). `--only`, `--states` and `--no-gallery` work on the
+command line; the interactive dialogs don't expose them.
+
+Separate steps (same extraction, more control):
 
 ```
 python extract_riven.py                          # dialogs
@@ -119,26 +144,27 @@ python extract_riven.py <disc1> <disc2> ... <disc5> --out <out> [--only 1,4] [--
 python make_gallery.py <out>                     # -> <out>/gallery.html
 ```
 
-Single-disc output is `card_001.png` ... `card_NNN.png` at 608x392 (plus
-`card_NNN_sK.png` for alternate states with `--states`), `cards.json`,
-`extract_log.txt` and (after `make_gallery.py`) `gallery.html`. Without `--out`
-a single disc yields its primary stack (largest prefix group): Disc 1 `bspit`,
-Disc 2 `tspit`, Disc 3 `jspit`, Disc 4 `gspit`, Disc 5 `ospit` (use `--out` for
-Disc 5's `pspit`/`rspit` and Disc 1's `aspit` startup stack).
+Single-disc output from `extract_riven.py` is `card_001.png` ...
+`card_NNN.png` at 608x392 (plus `card_NNN_sK.png` for alternate states with
+`--states`), `cards.json`, `extract_log.txt` and (after `make_gallery.py`)
+`gallery.html`. Without `--out` a single disc yields its primary stack (largest
+prefix group): Disc 1 `bspit`, Disc 2 `tspit`, Disc 3 `jspit`, Disc 4 `gspit`,
+Disc 5 `ospit` (use `--out` or `run_riven.py` for Disc 5's `pspit`/`rspit` and
+Disc 1's `aspit` startup stack).
 
-Merged output (`--out`) combines every stack archive found across the supplied
-discs or folders: `aspit/card_001.png`, `bspit/card_001.png`,
-`tspit/card_001.png`, ... (one subfolder per stack, same `card_NNN_sK.png`
-alternates with `--states`), a merged root `cards.json`, `extract_log.txt` and
-`gallery.html`. Splits and patches across discs are layered automatically
-(e.g. Disc 1's `J_DATA3.MHK` over Disc 3's `J_DATA2.MHK`+`J_DATA1.MHK`).
-`--only` applies to card ids in every stack; duplicate stack archives are
-rejected.
+Merged output (`--out`, or any `run_riven.py` run) combines every stack archive
+found across the supplied discs or folders: `aspit/card_001.png`,
+`bspit/card_001.png`, `tspit/card_001.png`, ... (one subfolder per stack, same
+`card_NNN_sK.png` alternates with `--states`), a merged root `cards.json`,
+`extract_log.txt` and `gallery.html`. Splits and patches across discs are
+layered automatically (e.g. Disc 1's `J_DATA3.MHK` over Disc 3's
+`J_DATA2.MHK`+`J_DATA1.MHK`). `--only` applies to card ids in every stack;
+duplicate stack archives are rejected.
 
 ## Tests
 
 ```
-python test_rivenlib.py                 # synthetic tests (no game data): formats, states, links, merged/layered/multi-stack layouts
+python test_rivenlib.py                 # synthetic tests (no game data): formats, states, links, merged/layered/multi-stack layouts, one-step pipeline/CLI
 python test_extract.py <disc1> [<disc2> ... <disc5>]  # real discs: metadata, hashes, merged link resolution
 ```
 

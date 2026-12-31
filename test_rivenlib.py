@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rivenlib
 import extract_riven
 import make_gallery
+import run_riven
 
 CARD_W, CARD_H = 608, 392
 
@@ -517,6 +518,88 @@ def test_extract_multi():
         except ValueError as e:
             assert "bspit" in str(e)
 
+        # one-step launcher: extract all stacks, then build gallery automatically
+        prog = []
+        out_run = os.path.join(tmp, "run_all")
+        res = run_riven.run_pipeline(
+            [game_b, game_t], out_run, states=True,
+            progress=lambda phase, done, total, text: prog.append((phase, done, total)))
+        assert (res["extracted"], res["skipped"]) == (4, 0), res
+        assert (res["stacks"], res["cards"]) == (2, 4), res
+        assert (res["links"], res["resolved_links"]) == (4, 3), res
+        assert res["out_dir"] == os.path.abspath(out_run)
+        assert res["gallery"] and os.path.isfile(res["gallery"]), res
+        html = open(res["gallery"], encoding="utf-8").read()
+        assert "Riven card gallery" in html and '"stack": "tspit"' in html
+        assert ("gallery", 0, 0) in prog, prog
+        assert any(p[0] == "extract" and p[1] > 0 for p in prog), prog
+        # gallery failure is reported instead of losing the extracted cards
+        orig_build = make_gallery.build_gallery
+
+        def boom(*_args, **_kwargs):
+            raise RuntimeError("gallery boom")
+
+        make_gallery.build_gallery = boom
+        try:
+            out_err = os.path.join(tmp, "run_err")
+            res_err = run_riven.run_pipeline(game_t, out_err)
+        finally:
+            make_gallery.build_gallery = orig_build
+        assert res_err["extracted"] == 2 and res_err["gallery"] is None, res_err
+        assert "gallery boom" in res_err["gallery_error"], res_err
+        assert os.path.isfile(os.path.join(out_err, "cards.json"))
+        res_no = run_riven.run_pipeline(game_t, os.path.join(tmp, "run_no"), make_gallery=False)
+        assert res_no["gallery"] is None and res_no["gallery_error"] is None
+        assert not os.path.exists(os.path.join(tmp, "run_no", "gallery.html"))
+
+        # CLI: multi-disc --out builds the merged gallery; single source defaults
+        # to <source folder>/backgrounds; --no-gallery skips gallery.html
+        out_cli_run = os.path.join(tmp, "run_cli")
+        rc = run_riven.main(["run_riven.py", game_b, game_t, "--out", out_cli_run,
+                             "--only", "1", "--states"])
+        assert rc == 0
+        man_run = json.load(open(os.path.join(out_cli_run, "cards.json"), encoding="utf-8"))
+        assert [(c["stack"], c["card"]) for c in man_run["cards"]] == [("bspit", 1), ("tspit", 1)]
+        assert os.path.isfile(os.path.join(out_cli_run, "bspit", "card_001_s2.png"))
+        assert os.path.isfile(os.path.join(out_cli_run, "gallery.html"))
+        rc = run_riven.main(["run_riven.py", game_t])
+        assert rc == 0
+        default_out = os.path.join(game_t, "backgrounds")
+        assert os.path.isfile(os.path.join(default_out, "gallery.html"))
+        man_default = json.load(open(os.path.join(default_out, "cards.json"), encoding="utf-8"))
+        assert list(man_default["stacks"]) == ["tspit"], man_default["stacks"]
+        out_ng = os.path.join(tmp, "run_ng")
+        rc = run_riven.main(["run_riven.py", game_t, out_ng, "--no-gallery"])
+        assert rc == 0
+        assert os.path.isfile(os.path.join(out_ng, "cards.json"))
+        assert not os.path.exists(os.path.join(out_ng, "gallery.html"))
+        assert run_riven.main(["run_riven.py", "--help"]) == 0
+        assert run_riven.main(["run_riven.py", os.path.join(tmp, "missing.iso")]) == 1
+        assert run_riven.main(["run_riven.py", game_t, "--only", "x"]) == 1
+        assert run_riven.main(["run_riven.py", game_b, game_b, game_b]) == 1
+
+        # GUI flow (dialogs stubbed): summary dialog + optional gallery open
+        gui_msgs = []
+        opened = []
+        saved = (run_riven._ask_sources, run_riven._progress_ui, run_riven._message,
+                 run_riven._ask_yes_no, run_riven.webbrowser.open)
+        try:
+            run_riven._ask_sources = lambda: ([game_b, game_t], os.path.join(tmp, "gui_out"))
+            run_riven._progress_ui = lambda: (None, lambda *_a: None)
+            run_riven._message = lambda text, error=False: gui_msgs.append((text, error))
+            run_riven._ask_yes_no = lambda title, text: True
+            run_riven.webbrowser.open = lambda url: opened.append(url) or True
+            rc = run_riven._run_gui()
+        finally:
+            (run_riven._ask_sources, run_riven._progress_ui, run_riven._message,
+             run_riven._ask_yes_no, run_riven.webbrowser.open) = saved
+        assert rc == 0 and gui_msgs and not gui_msgs[0][1], gui_msgs
+        assert "Extracted 4 card backgrounds (0 skipped)" in gui_msgs[0][0], gui_msgs
+        assert "Stacks: 2  -  Cards: 4" in gui_msgs[0][0], gui_msgs
+        assert "Gallery: " in gui_msgs[0][0], gui_msgs
+        assert opened and opened[0].startswith("file:///") and "gallery.html" in opened[0], opened
+        assert os.path.isfile(os.path.join(tmp, "gui_out", "gallery.html"))
+
 
 def test_layered_and_multistack():
     pal = make_palette()
@@ -610,6 +693,13 @@ def test_layered_and_multistack():
         for sid, idx in (("ospit", 70), ("pspit", 71), ("rspit", 72)):
             _w, _h, rows = read_png(os.path.join(out5, sid, "card_001.png"))
             assert rows[0][0:3] == bytes(palette_rgb(idx)), (sid, rows[0][0:3])
+        # one-step pipeline on a single multi-stack disc extracts all three stacks
+        out5_run = os.path.join(tmp, "run5")
+        res5 = run_riven.run_pipeline(game5, out5_run)
+        assert (res5["extracted"], res5["stacks"], res5["cards"]) == (3, 3, 3), res5
+        assert res5["gallery"] and os.path.isfile(res5["gallery"])
+        man5_run = json.load(open(os.path.join(out5_run, "cards.json"), encoding="utf-8"))
+        assert list(man5_run["stacks"]) == ["ospit", "pspit", "rspit"], man5_run["stacks"]
 
 
 def main():
